@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taller 4 - Redes e IP Arena</title>
+    <style>
+        :root {
+            --bg-color: #1e1e2f;
+            --panel-bg: #2a2a40;
+            --text-color: #ffffff;
+            --primary: #ffcc00;
+            --class-a: #ff4c4c;
+            --class-b: #4c9aff;
+            --class-c: #4cff4c;
+            --danger: #ff3333;
+            --info: #00ccff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Contenedores Principales */
+        .section-container {
+            width: 100%;
+            max-width: 650px;
+            background-color: var(--panel-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            text-align: center;
+            margin-bottom: 30px; /* Separación entre el analizador y el juego */
+        }
+
+        h1, h2 { color: var(--primary); margin-top: 0; }
+        hr { border: 1px solid #444; margin: 20px 0; }
+
+        /* Estilos generales de inputs y botones */
+        input[type="text"] {
+            padding: 10px; font-size: 16px; border-radius: 6px;
+            border: 1px solid #555; width: 80%; max-width: 300px;
+            text-align: center; background: #111; color: white; margin-bottom: 10px;
+        }
+
+        button {
+            background-color: var(--primary); color: #000; border: none;
+            padding: 10px 20px; font-size: 16px; font-weight: bold;
+            border-radius: 6px; cursor: pointer; transition: transform 0.2s, background 0.2s;
+            margin: 5px;
+        }
+        button:hover { transform: scale(1.05); background-color: #ffd633; }
+        button:disabled { background-color: #666; cursor: not-allowed; transform: none; }
+
+        /* --- SECCIÓN 1: ANALIZADOR --- */
+        .result-box {
+            background-color: #1a2a3a; border-left: 5px solid var(--info);
+            padding: 15px; margin-top: 15px; border-radius: 4px; text-align: left;
+            display: none;
+        }
+
+        /* --- SECCIÓN 2: MINIJUEGO --- */
+        .game-screen { display: none; }
+        .game-screen.active { display: block; }
+
+        .entity-panel {
+            background-color: rgba(0,0,0,0.3); border-radius: 8px;
+            padding: 15px; margin-bottom: 20px; border: 2px solid #444;
+        }
+        .hp-bar-container {
+            width: 100%; height: 20px; background-color: #333;
+            border-radius: 10px; overflow: hidden; margin-top: 5px; border: 1px solid #000;
+        }
+        .hp-bar { height: 100%; background-color: #28a745; width: 100%; transition: width 0.3s, background-color 0.3s; }
+
+        .txt-a { color: var(--class-a); font-weight: bold; }
+        .txt-b { color: var(--class-b); font-weight: bold; }
+        .txt-c { color: var(--class-c); font-weight: bold; }
+
+        #timer-container {
+            width: 100%; height: 10px; background-color: #333;
+            border-radius: 5px; margin-bottom: 15px; overflow: hidden; display: none;
+        }
+        #timer-bar { width: 100%; height: 100%; background-color: #ffaa00; }
+
+        #battle-log {
+            margin-top: 15px; padding: 10px; background-color: #111;
+            border-radius: 6px; min-height: 50px; font-size: 14px; text-align: left;
+        }
+
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="section-container">
+        <h1>Analizador de Direcciones IPv4</h1>
+        <p>Introduce una IP para determinar su Clase, Máscara y Tipo.</p>
+        
+        <input type="text" id="tool-ip" placeholder="Ej: 192.168.1.5" onkeypress="if(event.key === 'Enter') analizarIPManual()">
+        <br>
+        <button onclick="analizarIPManual()">Analizar IP</button>
+
+        <div id="tool-result" class="result-box">
+            </div>
+    </div>
+
+
+    <div class="section-container">
+        
+        <div id="screen-menu" class="game-screen active">
+            <h2>Minijuego: IP Arena</h2>
+            <p><strong>Reglas:</strong> Clase A vence a B | B vence a C | C vence a A</p>
+            <p style="font-size: 0.9em; color: #aaa;">*No puedes repetir la misma IP contra el mismo enemigo.</p>
+            <button onclick="iniciarJuego('practica')">Modo Práctica</button>
+            <button onclick="iniciarJuego('reto')">Modo Reto (Con Tiempo)</button>
+        </div>
+
+        <div id="screen-game" class="game-screen">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <h2 style="margin:0;" id="mode-title">Batalla</h2>
+                <span style="font-weight: bold;">Enemigos Derrotados: <span id="kill-count">0</span></span>
+            </div>
+
+            <div id="timer-container"><div id="timer-bar"></div></div>
+
+            <div class="entity-panel" id="panel-enemy">
+                <h3 style="margin-top: 0;">Enemigo</h3>
+                <div style="font-size: 24px; font-family: monospace; letter-spacing: 2px;" id="enemy-ip">0.0.0.0</div>
+                <div id="enemy-class-display" style="margin-top: 5px; display: none;">Clase: <span id="enemy-class-letter">?</span></div>
+                <div class="hp-bar-container"><div class="hp-bar" id="enemy-hp-bar"></div></div>
+                <div style="font-size: 12px; margin-top: 5px;">HP: <span id="enemy-hp-text">100</span>/100</div>
+            </div>
+
+            <div class="entity-panel" id="panel-player">
+                <h3 style="margin-top: 0;">Tu Sistema</h3>
+                <div class="hp-bar-container"><div class="hp-bar" id="player-hp-bar"></div></div>
+                <div style="font-size: 12px; margin-top: 5px;">HP: <span id="player-hp-text">100</span>/100</div>
+                
+                <hr>
+                <label for="player-ip">Escribe una IP para atacar:</label><br>
+                <input type="text" id="player-ip" placeholder="Ej. 10.0.0.1" onkeypress="if(event.key === 'Enter') atacar()">
+                <br>
+                <button onclick="atacar()" id="btn-attack">⚔️ Atacar</button>
+            </div>
+
+            <div id="battle-log">El combate está por comenzar...</div>
+            <button onclick="volverMenu()" style="background-color: #555; margin-top: 15px; font-size: 14px;">Rendirse / Menú</button>
+        </div>
+
+        <div id="screen-gameover" class="game-screen">
+            <h1 style="color: var(--danger);">¡SISTEMA CAÍDO!</h1>
+            <h2>Game Over</h2>
+            <div style="text-align: left; background: #111; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                <p><strong>Enemigos Derrotados:</strong> <span id="stat-kills">0</span></p>
+                <p><strong>Ataques Totales:</strong> <span id="stat-attacks">0</span></p>
+            </div>
+            <button onclick="volverMenu()">Volver al Menú del Juego</button>
+        </div>
+
+    </div>
+
+<script>
+    // ==========================================
+    // LÓGICA DE REDES (COMPARTIDA)
+    // ==========================================
+
+    function validarIPFormato(ip) {
+        const octetos = ip.split('.');
+        if (octetos.length !== 4) return false;
+        for (let oct of octetos) {
+            if (oct === '' || isNaN(oct)) return false;
+            let num = parseInt(oct, 10);
+            if (num < 0 || num > 255 || String(num) !== oct) return false;
+        }
+        return true;
+    }
+
+    function obtenerClaseIP(ip) {
+        if (!validarIPFormato(ip)) return "Inválida";
+        const primerOcteto = parseInt(ip.split(".")[0], 10);
+
+        if (primerOcteto >= 1 && primerOcteto <= 126) return "A";
+        if (primerOcteto === 127) return "Reservada (Loopback)";
+        if (primerOcteto >= 128 && primerOcteto <= 191) return "B";
+        if (primerOcteto >= 192 && primerOcteto <= 223) return "C";
+        if (primerOcteto >= 224 && primerOcteto <= 239) return "D (Multicast)";
+        if (primerOcteto >= 240 && primerOcteto <= 255) return "E (Experimental)";
+        return "Inválida";
+    }
+
+    function obtenerMascara(clase) {
+        if (clase === 'A') return "255.0.0.0 (/8)";
+        if (clase === 'B') return "255.255.0.0 (/16)";
+        if (clase === 'C') return "255.255.255.0 (/24)";
+        return "No aplica";
+    }
+
+    function obtenerAlcance(ip, clase) {
+        const octetos = ip.split('.').map(Number);
+        
+        // Direcciones Reservadas
+        if (octetos[0] === 127) return "Reservada (Loopback / Localhost)";
+        if (octetos[0] === 169 && octetos[1] === 254) return "Reservada (APIPA)";
+        if (octetos[0] >= 224) return "Reservada (Clase D/E)";
+
+        // Direcciones Privadas
+        if (clase === 'A' && octetos[0] === 10) return "Privada";
+        if (clase === 'B' && octetos[0] === 172 && (octetos[1] >= 16 && octetos[1] <= 31)) return "Privada";
+        if (clase === 'C' && octetos[0] === 192 && octetos[1] === 168) return "Privada";
+        
+        // Si no es ninguna de las anteriores y es A, B o C
+        if (clase === 'A' || clase === 'B' || clase === 'C') return "Pública";
+
+        return "Desconocido";
+    }
+
+    // ==========================================
+    // LÓGICA DE LA SECCIÓN 1 (ANALIZADOR)
+    // ==========================================
+    
+    function analizarIPManual() {
+        const ip = document.getElementById('tool-ip').value.trim();
+        const resultBox = document.getElementById('tool-result');
+
+        if (!validarIPFormato(ip)) {
+            resultBox.style.display = 'block';
+            resultBox.style.borderLeftColor = 'var(--danger)';
+            resultBox.innerHTML = `<span style="color:var(--danger); font-weight:bold;">Error:</span> La dirección <b>${ip}</b> no es una IPv4 válida.`;
+            return;
+        }
+
+        const clase = obtenerClaseIP(ip);
+        
+        // Si es D, E o Loopback, manejamos la visualización diferente
+        let letraClase = clase;
+        if (clase.includes("A")) letraClase = "A";
+        else if (clase.includes("B")) letraClase = "B";
+        else if (clase.includes("C")) letraClase = "C";
+
+        const mascara = obtenerMascara(letraClase);
+        const tipo = obtenerAlcance(ip, letraClase);
+
+        resultBox.style.display = 'block';
+        resultBox.style.borderLeftColor = 'var(--info)';
+        resultBox.innerHTML = `
+            <p><strong>Dirección IP:</strong> ${ip}</p>
+            <p><strong>Clase:</strong> ${clase}</p>
+            <p><strong>Máscara por defecto:</strong> ${mascara}</p>
+            <p><strong>Tipo de IP:</strong> ${tipo}</p>
+        `;
+    }
+
+    // ==========================================
+    // LÓGICA DE LA SECCIÓN 2 (MINIJUEGO)
+    // ==========================================
+
+    let modoActual = '';
+    let playerHP = 100;
+    let enemyHP = 100;
+    let currentEnemyIP = '';
+    let currentEnemyClass = '';
+    let ipsUsadasEsteEnemigo = []; // Arreglo para evitar repetición
+    
+    let stats = { kills: 0, totalAttacks: 0 };
+    let timerInterval;
+    let timeLeft = 10000;
+    const TIEMPO_RETO = 10000;
+
+    function generarIPAleatoria() {
+        const clases = ['A', 'B', 'C'];
+        const claseSeleccionada = clases[Math.floor(Math.random() * clases.length)];
+        let oct1;
+        
+        if (claseSeleccionada === 'A') oct1 = Math.floor(Math.random() * 126) + 1;
+        else if (claseSeleccionada === 'B') oct1 = Math.floor(Math.random() * 64) + 128;
+        else oct1 = Math.floor(Math.random() * 32) + 192;
+        
+        const oct2 = Math.floor(Math.random() * 256);
+        const oct3 = Math.floor(Math.random() * 256);
+        const oct4 = Math.floor(Math.random() * 254) + 1;
+
+        return `${oct1}.${oct2}.${oct3}.${oct4}`;
+    }
+
+    function cambiarPantallaJuego(id) {
+        document.querySelectorAll('.game-screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function iniciarJuego(modo) {
+        modoActual = modo;
+        playerHP = 100;
+        stats = { kills: 0, totalAttacks: 0 };
+        
+        document.getElementById('mode-title').innerText = modo === 'practica' ? 'Modo Práctica' : 'Modo Reto';
+        document.getElementById('timer-container').style.display = modo === 'reto' ? 'block' : 'none';
+        document.getElementById('enemy-class-display').style.display = modo === 'practica' ? 'block' : 'none';
+        
+        cambiarPantallaJuego('screen-game');
+        generarNuevoEnemigo();
+        actualizarUI();
+    }
+
+    function generarNuevoEnemigo() {
+        enemyHP = 100;
+        currentEnemyIP = generarIPAleatoria();
+        currentEnemyClass = obtenerClaseIP(currentEnemyIP);
+        ipsUsadasEsteEnemigo = []; // Limpiamos el historial de IPs usadas para el nuevo enemigo
+        
+        document.getElementById('enemy-ip').innerText = currentEnemyIP;
+        
+        const classSpan = document.getElementById('enemy-class-letter');
+        classSpan.innerText = currentEnemyClass;
+        classSpan.className = 'txt-' + currentEnemyClass.toLowerCase();
+
+        logBattle("¡Un nuevo enemigo ha aparecido! Prepara tu ataque.");
+
+        if (modoActual === 'reto') iniciarTemporizador();
+        actualizarUI();
+    }
+
+    function actualizarHPBarra(id, hp) {
+        const bar = document.getElementById(id + '-hp-bar');
+        const text = document.getElementById(id + '-hp-text');
+        bar.style.width = hp + '%';
+        text.innerText = hp;
+        
+        if (hp > 50) bar.style.backgroundColor = '#28a745';
+        else if (hp > 25) bar.style.backgroundColor = '#ffc107';
+        else bar.style.backgroundColor = '#dc3545';
+    }
+
+    function actualizarUI() {
+        actualizarHPBarra('player', playerHP);
+        actualizarHPBarra('enemy', enemyHP);
+        document.getElementById('kill-count').innerText = stats.kills;
+        document.getElementById('player-ip').value = '';
+        document.getElementById('player-ip').focus();
+    }
+
+    function logBattle(mensaje) { document.getElementById('battle-log').innerHTML = mensaje; }
+
+    function animarDaño(id) {
+        const panel = document.getElementById('panel-' + id);
+        panel.classList.add('shake');
+        setTimeout(() => panel.classList.remove('shake'), 500);
+    }
+
+    function iniciarTemporizador() {
+        detenerTemporizador();
+        timeLeft = TIEMPO_RETO;
+        const bar = document.getElementById('timer-bar');
+        bar.style.width = '100%';
+        bar.style.backgroundColor = '#28a745';
+        
+        let lastTime = Date.now();
+        timerInterval = setInterval(() => {
+            const now = Date.now();
+            const dt = now - lastTime;
+            lastTime = now;
+            timeLeft -= dt;
+            
+            let percentage = (timeLeft / TIEMPO_RETO) * 100;
+            if (percentage < 0) percentage = 0;
+            
+            bar.style.width = percentage + '%';
+            if (percentage < 50) bar.style.backgroundColor = '#ffc107';
+            if (percentage < 20) bar.style.backgroundColor = '#dc3545';
+
+            if (timeLeft <= 0) tiempoAgotado();
+        }, 50);
+    }
+
+    function detenerTemporizador() { if (timerInterval) clearInterval(timerInterval); }
+
+    function tiempoAgotado() {
+        detenerTemporizador();
+        playerHP -= 20;
+        animarDaño('player');
+        logBattle("<span style='color:var(--danger);'>¡Tiempo agotado! Pierdes 20 HP.</span> Generando nuevo enemigo...");
+        
+        if (verificarDerrotaJugador()) return;
+        setTimeout(() => generarNuevoEnemigo(), 1500);
+    }
+
+    function atacar() {
+        if (playerHP <= 0 || enemyHP <= 0) return;
+
+        const inputIP = document.getElementById('player-ip').value.trim();
+
+        // REGLA: No repetir IP
+        if (ipsUsadasEsteEnemigo.includes(inputIP)) {
+            logBattle(`<span style='color:#ffaa00;'>Error: ¡Ya atacaste con la IP ${inputIP} en este combate! Usa una diferente.</span>`);
+            document.getElementById('player-ip').value = '';
+            return;
+        }
+
+        const claseJugador = obtenerClaseIP(inputIP);
+        stats.totalAttacks++;
+
+        if (claseJugador !== 'A' && claseJugador !== 'B' && claseJugador !== 'C') {
+            playerHP -= 15;
+            animarDaño('player');
+            logBattle(`La IP ${inputIP} no es Clase A, B o C válida. <span style='color:var(--danger);'>Pierdes 15 HP</span> por error de sintaxis.`);
+            verificarDerrotaJugador();
+            actualizarUI();
+            return;
+        }
+
+        // Registrar la IP como usada
+        ipsUsadasEsteEnemigo.push(inputIP);
+        
+        detenerTemporizador();
+        resolverTurno(claseJugador);
+    }
+
+    function resolverTurno(claseJugador) {
+        let mensaje = `Tu IP Clase <span class="txt-${claseJugador.toLowerCase()}">${claseJugador}</span> VS Enemigo Clase <span class="txt-${currentEnemyClass.toLowerCase()}">${currentEnemyClass}</span>. `;
+        let resultado = ""; 
+        
+        if (claseJugador === currentEnemyClass) resultado = "tie";
+        else if (
+            (claseJugador === 'A' && currentEnemyClass === 'B') ||
+            (claseJugador === 'B' && currentEnemyClass === 'C') ||
+            (claseJugador === 'C' && currentEnemyClass === 'A')
+        ) resultado = "win";
+        else resultado = "lose";
+
+        if (resultado === "win") {
+            enemyHP -= 25;
+            animarDaño('enemy');
+            mensaje += `<br><span style='color:#28a745;'>¡Ataque súper efectivo! El enemigo pierde 25 HP.</span>`;
+        } else if (resultado === "tie") {
+            playerHP -= 10; enemyHP -= 10;
+            animarDaño('player'); animarDaño('enemy');
+            mensaje += `<br><span style='color:#ffc107;'>¡Choque de misma clase! Ambos pierden 10 HP.</span>`;
+        } else {
+            playerHP -= 25;
+            animarDaño('player');
+            mensaje += `<br><span style='color:var(--danger);'>¡El enemigo tiene la ventaja! Pierdes 25 HP.</span>`;
+        }
+
+        logBattle(mensaje);
+        actualizarUI();
+
+        if (verificarDerrotaJugador()) return;
+        
+        if (enemyHP <= 0) {
+            stats.kills++;
+            logBattle("<b>¡Enemigo Hackeado Exitosamente!</b> Conectando con el siguiente objetivo...");
+            document.getElementById('btn-attack').disabled = true;
+            setTimeout(() => {
+                generarNuevoEnemigo();
+                document.getElementById('btn-attack').disabled = false;
+            }, 2000); 
+        } else {
+            if (modoActual === 'reto') iniciarTemporizador();
+        }
+    }
+
+    function verificarDerrotaJugador() {
+        if (playerHP <= 0) {
+            playerHP = 0;
+            actualizarUI();
+            detenerTemporizador();
+            setTimeout(mostrarGameOver, 500);
+            return true;
+        }
+        return false;
+    }
+
+    function mostrarGameOver() {
+        document.getElementById('stat-kills').innerText = stats.kills;
+        document.getElementById('stat-attacks').innerText = stats.totalAttacks;
+        cambiarPantallaJuego('screen-gameover');
+    }
+
+    function volverMenu() { 
+        detenerTemporizador();
+        cambiarPantallaJuego('screen-menu'); 
+    }
+</script>
+</body>
+</html>
